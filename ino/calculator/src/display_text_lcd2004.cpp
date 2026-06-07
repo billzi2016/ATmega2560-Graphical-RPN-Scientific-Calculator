@@ -1,22 +1,32 @@
 /*
  * 文件：display_text_lcd2004.cpp
- * 说明：LCD2004 文本显示模块的第一版实现。
- * 设计意图：先把“页面上显示什么”这层逻辑做稳定，后续再接真实 LCD 驱动把缓冲刷到屏上。
+ * 说明：LCD2004 文本显示模块的真实驱动实现。
+ * 设计意图：把页面缓冲内容真正刷到 20x4 字符屏上，同时尽量避免无意义的重复刷新。
  */
 
 #include "../include/display_text_lcd2004.h"
 
 #include "../include/config.h"
+#include "../include/pins.h"
 
+#include <LiquidCrystal.h>
 #include <stdio.h>
 #include <string.h>
 
 namespace display_text_lcd2004 {
 namespace {
 
+LiquidCrystal g_lcd(pinout::kLcdRs,
+                    pinout::kLcdE,
+                    pinout::kLcdD4,
+                    pinout::kLcdD5,
+                    pinout::kLcdD6,
+                    pinout::kLcdD7);
+
 bool g_ready = false;
 unsigned long g_last_refresh_ms = 0;
 PageBuffer g_page_buffer;
+char g_last_flushed_lines[4][21] = {};
 
 void clearLine(char* line) {
   for (uint8_t index = 0; index < 20; ++index) {
@@ -30,6 +40,12 @@ void clearBuffer() {
     clearLine(g_page_buffer.lines[row]);
   }
   g_page_buffer.last_render_ms = 0;
+}
+
+void clearFlushedCache() {
+  for (uint8_t row = 0; row < 4; ++row) {
+    clearLine(g_last_flushed_lines[row]);
+  }
 }
 
 void writeText(uint8_t row, uint8_t col, const char* text) {
@@ -150,12 +166,40 @@ void buildHomePage(const SystemStatus& status, unsigned long now_ms) {
   g_page_buffer.last_render_ms = now_ms;
 }
 
+bool lineChanged(uint8_t row) {
+  return strncmp(g_page_buffer.lines[row], g_last_flushed_lines[row], 20) != 0;
+}
+
+void flushLine(uint8_t row) {
+  g_lcd.setCursor(0, row);
+  g_lcd.print(g_page_buffer.lines[row]);
+
+  strncpy(g_last_flushed_lines[row], g_page_buffer.lines[row], 20);
+  g_last_flushed_lines[row][20] = '\0';
+}
+
+void flushDisplayIfNeeded() {
+  for (uint8_t row = 0; row < 4; ++row) {
+    if (lineChanged(row)) {
+      flushLine(row);
+    }
+  }
+}
+
 }  // namespace
 
 void setup() {
-  // 这里先把“文本页面生成”链路初始化完成。
-  // 真实 LCD 驱动后续再接，但页面层已经可以独立工作。
+  // 真实初始化 LCD2004。
+  // 当前按 20x4 固定规格初始化，后续若更换字符屏型号，再统一调整这里和页面布局。
+  g_lcd.begin(20, 4);
+  g_lcd.clear();
+
   clearBuffer();
+  clearFlushedCache();
+
+  // 首次上电先给屏幕写一份空白页，确保没有上电残影。
+  flushDisplayIfNeeded();
+
   g_ready = true;
   g_last_refresh_ms = 0;
 }
@@ -170,6 +214,7 @@ void tick(unsigned long now_ms, const SystemStatus& status) {
   }
 
   buildHomePage(status, now_ms);
+  flushDisplayIfNeeded();
   g_last_refresh_ms = now_ms;
 }
 
