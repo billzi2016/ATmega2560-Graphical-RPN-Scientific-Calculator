@@ -23,10 +23,16 @@ struct GraphicsPage {
   char stack_y[17] = {};
   char window_x[17] = {};
   char window_y[17] = {};
+  char function_expression[config::kFunctionBufferSize] = {};
+  char function_label[17] = {};
+  char trace_value[17] = {};
   double x_min = -10.0;
   double x_max = 10.0;
   double y_min = -10.0;
   double y_max = 10.0;
+  double trace_x = 0.0;
+  double trace_y = 0.0;
+  bool trace_active = false;
   bool sd_ready = false;
   bool keyboard_ready = false;
   bool text_ready = false;

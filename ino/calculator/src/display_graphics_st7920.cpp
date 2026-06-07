@@ -7,6 +7,7 @@
 #include "../include/display_graphics_st7920.h"
 
 #include "../include/config.h"
+#include "../include/function_parser.h"
 #include "../include/pins.h"
 
 #include <math.h>
@@ -123,10 +124,16 @@ void clearPage() {
   clearString(g_page.stack_y, sizeof(g_page.stack_y));
   clearString(g_page.window_x, sizeof(g_page.window_x));
   clearString(g_page.window_y, sizeof(g_page.window_y));
+  clearString(g_page.function_expression, sizeof(g_page.function_expression));
+  clearString(g_page.function_label, sizeof(g_page.function_label));
+  clearString(g_page.trace_value, sizeof(g_page.trace_value));
   g_page.x_min = -10.0;
   g_page.x_max = 10.0;
   g_page.y_min = -10.0;
   g_page.y_max = 10.0;
+  g_page.trace_x = 0.0;
+  g_page.trace_y = 0.0;
+  g_page.trace_active = false;
   g_page.sd_ready = false;
   g_page.keyboard_ready = false;
   g_page.text_ready = false;
@@ -206,6 +213,19 @@ void drawRect(uint8_t x, uint8_t y, uint8_t width, uint8_t height) {
   drawHorizontalLine(x, static_cast<uint8_t>(y + height - 1), width);
   drawVerticalLine(x, y, height);
   drawVerticalLine(static_cast<uint8_t>(x + width - 1), y, height);
+}
+
+void drawCrosshair(uint8_t x, uint8_t y) {
+  for (int8_t offset = -2; offset <= 2; ++offset) {
+    const int16_t pixel_x = static_cast<int16_t>(x) + offset;
+    const int16_t pixel_y = static_cast<int16_t>(y) + offset;
+    if (pixel_x >= 0 && pixel_x < kDisplayWidth) {
+      drawPixel(static_cast<uint8_t>(pixel_x), y, true);
+    }
+    if (pixel_y >= 0 && pixel_y < kDisplayHeight) {
+      drawPixel(x, static_cast<uint8_t>(pixel_y), true);
+    }
+  }
 }
 
 bool glyphForChar(char character, uint8_t glyph[5]) {
@@ -324,6 +344,10 @@ void drawFunctionPlot(double x_min,
                       double x_max,
                       double y_min,
                       double y_max,
+                      const char* expression,
+                      bool trace_active,
+                      double trace_x,
+                      double trace_y,
                       uint8_t origin_x,
                       uint8_t origin_y,
                       uint8_t width,
@@ -341,14 +365,18 @@ void drawFunctionPlot(double x_min,
     drawVerticalLine(axis_x0, origin_y, height);
   }
 
-  // 第一版先画 y = sin(x)，验证坐标系、缩放和平移链路。
+  // 当前按用户函数表达式逐列采样绘图。
   bool has_previous = false;
   uint8_t previous_x = 0;
   uint8_t previous_y = 0;
 
   for (uint8_t pixel_x = 0; pixel_x < width; ++pixel_x) {
     const double math_x = x_min + (x_max - x_min) * pixel_x / static_cast<double>(width - 1);
-    const double math_y = sin(math_x);
+    double math_y = 0.0;
+    if (function_parser::evaluate(expression, math_x, math_y) != function_parser::ResultCode::kOk) {
+      has_previous = false;
+      continue;
+    }
 
     uint8_t screen_x = 0;
     uint8_t screen_y = 0;
@@ -373,6 +401,27 @@ void drawFunctionPlot(double x_min,
     has_previous = true;
     previous_x = screen_x;
     previous_y = screen_y;
+  }
+
+  if (trace_active) {
+    uint8_t trace_screen_x = 0;
+    uint8_t trace_screen_y = 0;
+    if (mapGraphPoint(trace_x,
+                      trace_y,
+                      x_min,
+                      x_max,
+                      y_min,
+                      y_max,
+                      origin_x,
+                      origin_y,
+                      width,
+                      height,
+                      trace_screen_x,
+                      trace_screen_y)) {
+      drawVerticalLine(trace_screen_x, origin_y, height);
+      drawHorizontalLine(origin_x, trace_screen_y, width);
+      drawCrosshair(trace_screen_x, trace_screen_y);
+    }
   }
 }
 
@@ -413,13 +462,19 @@ void renderPageToFramebuffer() {
   drawText(6, 58, g_page.stack_y);
   drawText(82, 4, g_page.window_x);
   drawText(82, 12, g_page.window_y);
+  drawText(82, 18, g_page.function_label);
+  drawText(82, 56, g_page.trace_value);
 
-  // 右侧图窗：坐标系 + y = sin(x)
+  // 右侧图窗：坐标系 + 当前函数曲线。
   drawRect(84, 20, 38, 34);
   drawFunctionPlot(g_page.x_min,
                    g_page.x_max,
                    g_page.y_min,
                    g_page.y_max,
+                   g_page.function_expression,
+                   g_page.trace_active,
+                   g_page.trace_x,
+                   g_page.trace_y,
                    85,
                    21,
                    36,
@@ -464,15 +519,25 @@ void initializeController() {
 }
 
 void buildGraphPage(const SystemStatus& status, unsigned long now_ms) {
-  writeString(g_page.title, sizeof(g_page.title), "RPN GRAPH VIEW");
+  if (status.screen == AppScreen::kGraphTrace) {
+    writeString(g_page.title, sizeof(g_page.title), "RPN TRACE VIEW");
+  } else if (status.screen == AppScreen::kGraphFunctionEdit) {
+    writeString(g_page.title, sizeof(g_page.title), "RPN FUNC EDIT");
+  } else if (status.screen == AppScreen::kGraphValueView) {
+    writeString(g_page.title, sizeof(g_page.title), "RPN VALUE VIEW");
+  } else if (status.screen == AppScreen::kGraphZeroView) {
+    writeString(g_page.title, sizeof(g_page.title), "RPN ZERO VIEW");
+  } else {
+    writeString(g_page.title, sizeof(g_page.title), "RPN GRAPH VIEW");
+  }
   writeString(g_page.mode_label, sizeof(g_page.mode_label), modeLabel(status.mode));
   writeString(g_page.error_label, sizeof(g_page.error_label), errorLabel(status.last_error));
 
   char status_line[17] = {};
-  snprintf(status_line, sizeof(status_line), "SD:%c KEY:%c TXT:%c",
+  snprintf(status_line, sizeof(status_line), "SD:%c KEY:%c TR:%c",
            status.sd_ready ? 'Y' : 'N',
            status.keyboard_ready ? 'Y' : 'N',
-           status.text_display_ready ? 'Y' : 'N');
+           status.graph_trace_active ? 'Y' : 'N');
   writeString(g_page.status_line, sizeof(g_page.status_line), status_line);
 
   char stack_x[17] = {};
@@ -501,14 +566,24 @@ void buildGraphPage(const SystemStatus& status, unsigned long now_ms) {
 
   char window_x[17] = {};
   char window_y[17] = {};
+  char function_label[17] = {};
+  char trace_value[17] = {};
   snprintf(window_x, sizeof(window_x), "X%.1f..%.1f", status.graph_x_min, status.graph_x_max);
   snprintf(window_y, sizeof(window_y), "Y%.1f..%.1f", status.graph_y_min, status.graph_y_max);
+  snprintf(function_label, sizeof(function_label), "F:%s", status.function_expression);
+  snprintf(trace_value, sizeof(trace_value), "T%.2f %.2f", status.graph_trace_x, status.graph_trace_y);
   writeString(g_page.window_x, sizeof(g_page.window_x), window_x);
   writeString(g_page.window_y, sizeof(g_page.window_y), window_y);
+  writeString(g_page.function_expression, sizeof(g_page.function_expression), status.function_expression);
+  writeString(g_page.function_label, sizeof(g_page.function_label), function_label);
+  writeString(g_page.trace_value, sizeof(g_page.trace_value), trace_value);
   g_page.x_min = status.graph_x_min;
   g_page.x_max = status.graph_x_max;
   g_page.y_min = status.graph_y_min;
   g_page.y_max = status.graph_y_max;
+  g_page.trace_x = status.graph_trace_x;
+  g_page.trace_y = status.graph_trace_y;
+  g_page.trace_active = status.graph_trace_active;
 
   g_page.sd_ready = status.sd_ready;
   g_page.keyboard_ready = status.keyboard_ready;

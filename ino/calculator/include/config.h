@@ -29,6 +29,7 @@ constexpr unsigned long kHeartbeatIntervalMs = 250;
 // 缓冲区长度配置。
 // 当前先按骨架阶段给出保守值，真实功能接入后再根据表达式长度、显示格式和日志路径需求调整。
 constexpr size_t kInputBufferSize = 32;
+constexpr size_t kFunctionBufferSize = 48;
 constexpr size_t kDisplayLineBufferSize = 24;
 constexpr size_t kHistoryPathBufferSize = 32;
 

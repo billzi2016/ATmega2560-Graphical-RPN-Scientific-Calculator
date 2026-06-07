@@ -27,6 +27,10 @@ enum class AppScreen : uint8_t {
   kTextHome = 0,
   kGraphHome,
   kGraphWindow,
+  kGraphTrace,
+  kGraphFunctionEdit,
+  kGraphValueView,
+  kGraphZeroView,
   kHistoryView,
   kFileView,
   kSettings,
@@ -52,6 +56,9 @@ enum class ErrorCode : uint8_t {
   kDivisionByZero,
   kOverflow,
   kFileError,
+  kParseError,
+  kDomainError,
+  kRootNotFound,
   kNotImplemented,
 };
 
@@ -67,6 +74,7 @@ struct SystemStatus {
   bool keyboard_ready = false;
   bool session_active = false;
   bool input_active = false;
+  bool function_valid = false;
   uint8_t stack_used = 0;
   uint32_t session_id = 0;
   uint32_t record_count = 0;
@@ -77,6 +85,17 @@ struct SystemStatus {
   double graph_y_max = 10.0;
   GraphWindowField graph_window_field = GraphWindowField::kXMin;
   double graph_window_step = 1.0;
+  bool graph_trace_active = false;
+  double graph_trace_x = 0.0;
+  double graph_trace_y = 0.0;
+  double graph_trace_step = 0.5;
+  bool graph_value_ready = false;
+  double graph_value_x = 0.0;
+  double graph_value_y = 0.0;
+  bool graph_zero_ready = false;
+  double graph_zero_x = 0.0;
+  double graph_zero_y = 0.0;
   char input_line[config::kInputBufferSize] = {};
+  char function_expression[config::kFunctionBufferSize] = {};
   char storage_path[config::kHistoryPathBufferSize] = {};
 };

@@ -135,7 +135,9 @@ void buildHomePage(const SystemStatus& status, unsigned long now_ms) {
   writeText(0, 0, line0);
 
   char line1[21] = {};
-  if (status.input_active && status.input_line[0] != '\0') {
+  if (status.mode == AppMode::kGraph) {
+    snprintf(line1, sizeof(line1), "F:%s", status.function_expression);
+  } else if (status.input_active && status.input_line[0] != '\0') {
     snprintf(line1, sizeof(line1), "IN:%s", status.input_line);
   } else {
     snprintf(line1, sizeof(line1), "ERR:%-8s", errorLabel(status.last_error));
@@ -216,6 +218,108 @@ void buildGraphWindowPage(const SystemStatus& status, unsigned long now_ms) {
   g_page_buffer.last_render_ms = now_ms;
 }
 
+void buildGraphTracePage(const SystemStatus& status, unsigned long now_ms) {
+  clearBuffer();
+
+  char trace_x[12] = {};
+  char trace_y[12] = {};
+  char trace_step[12] = {};
+
+  formatValue(status.graph_trace_x, trace_x, sizeof(trace_x));
+  formatValue(status.graph_trace_y, trace_y, sizeof(trace_y));
+  formatValue(status.graph_trace_step, trace_step, sizeof(trace_step));
+
+  char line0[21] = {};
+  char line1[21] = {};
+  char line2[21] = {};
+  char line3[21] = {};
+
+  snprintf(line0, sizeof(line0), "TRACE y=sin(x)");
+  snprintf(line1, sizeof(line1), "X:%s", trace_x);
+  snprintf(line2, sizeof(line2), "Y:%s", trace_y);
+  snprintf(line3, sizeof(line3), "dX:%s HOME->0", trace_step);
+
+  writeText(0, 0, line0);
+  writeText(1, 0, line1);
+  writeText(2, 0, line2);
+  writeText(3, 0, line3);
+
+  g_page_buffer.last_render_ms = now_ms;
+}
+
+void buildGraphFunctionEditPage(const SystemStatus& status, unsigned long now_ms) {
+  clearBuffer();
+
+  char line0[21] = {};
+  char line1[21] = {};
+  char line2[21] = {};
+  char line3[21] = {};
+
+  snprintf(line0, sizeof(line0), "EDIT y=f(x)");
+  snprintf(line1, sizeof(line1), "%s", status.function_expression);
+  snprintf(line2, sizeof(line2), "OK save DEL back");
+  snprintf(line3, sizeof(line3), "L/R=() A/X=x");
+
+  writeText(0, 0, line0);
+  writeText(1, 0, line1);
+  writeText(2, 0, line2);
+  writeText(3, 0, line3);
+
+  g_page_buffer.last_render_ms = now_ms;
+}
+
+void buildGraphValuePage(const SystemStatus& status, unsigned long now_ms) {
+  clearBuffer();
+
+  char x_value[12] = {};
+  char y_value[12] = {};
+  formatValue(status.graph_value_x, x_value, sizeof(x_value));
+  formatValue(status.graph_value_y, y_value, sizeof(y_value));
+
+  char line0[21] = {};
+  char line1[21] = {};
+  char line2[21] = {};
+  char line3[21] = {};
+
+  snprintf(line0, sizeof(line0), "VALUE y=f(x)");
+  snprintf(line1, sizeof(line1), "X:%s", x_value);
+  snprintf(line2, sizeof(line2), "Y:%s", y_value);
+  snprintf(line3, sizeof(line3), "OK/BACK return");
+
+  writeText(0, 0, line0);
+  writeText(1, 0, line1);
+  writeText(2, 0, line2);
+  writeText(3, 0, line3);
+
+  g_page_buffer.last_render_ms = now_ms;
+}
+
+void buildGraphZeroPage(const SystemStatus& status, unsigned long now_ms) {
+  clearBuffer();
+
+  char x_value[12] = {};
+  char y_value[12] = {};
+  formatValue(status.graph_zero_x, x_value, sizeof(x_value));
+  formatValue(status.graph_zero_y, y_value, sizeof(y_value));
+
+  char line0[21] = {};
+  char line1[21] = {};
+  char line2[21] = {};
+  char line3[21] = {};
+
+  snprintf(line0, sizeof(line0), "ZERO in window");
+  snprintf(line1, sizeof(line1), "X:%s", x_value);
+  snprintf(line2, sizeof(line2), "Y:%s", y_value);
+  snprintf(line3, sizeof(line3), "HELP search root");
+
+  writeText(0, 0, line0);
+  writeText(1, 0, line1);
+  writeText(2, 0, line2);
+  writeText(3, 0, line3);
+
+  g_page_buffer.last_render_ms = now_ms;
+}
+
 bool lineChanged(uint8_t row) {
   return strncmp(g_page_buffer.lines[row], g_last_flushed_lines[row], 20) != 0;
 }
@@ -265,6 +369,14 @@ void tick(unsigned long now_ms, const SystemStatus& status) {
 
   if (status.screen == AppScreen::kGraphWindow) {
     buildGraphWindowPage(status, now_ms);
+  } else if (status.screen == AppScreen::kGraphTrace) {
+    buildGraphTracePage(status, now_ms);
+  } else if (status.screen == AppScreen::kGraphFunctionEdit) {
+    buildGraphFunctionEditPage(status, now_ms);
+  } else if (status.screen == AppScreen::kGraphValueView) {
+    buildGraphValuePage(status, now_ms);
+  } else if (status.screen == AppScreen::kGraphZeroView) {
+    buildGraphZeroPage(status, now_ms);
   } else {
     buildHomePage(status, now_ms);
   }
