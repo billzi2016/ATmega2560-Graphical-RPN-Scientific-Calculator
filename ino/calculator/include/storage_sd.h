@@ -20,6 +20,8 @@ enum class ResultCode : uint8_t {
   kNoActiveSession,
   kPathTooLong,
   kBufferTooLong,
+  kOpenFailed,
+  kWriteFailed,
 };
 
 // 当前存储状态快照。
