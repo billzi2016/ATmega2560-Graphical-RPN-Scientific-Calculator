@@ -43,6 +43,27 @@ void writeText(uint8_t row, uint8_t col, const char* text) {
   }
 }
 
+void formatValue(double value, char* buffer, size_t length) {
+  if (buffer == nullptr || length == 0) {
+    return;
+  }
+
+  dtostrf(value, 1, 4, buffer);
+
+  size_t first_non_space = 0;
+  while (buffer[first_non_space] == ' ' && buffer[first_non_space] != '\0') {
+    ++first_non_space;
+  }
+
+  if (first_non_space > 0) {
+    size_t write_index = 0;
+    while (buffer[first_non_space] != '\0' && write_index + 1 < length) {
+      buffer[write_index++] = buffer[first_non_space++];
+    }
+    buffer[write_index] = '\0';
+  }
+}
+
 const char* modeLabel(AppMode mode) {
   switch (mode) {
     case AppMode::kScientific:
@@ -89,22 +110,41 @@ void buildHomePage(const SystemStatus& status, unsigned long now_ms) {
   clearBuffer();
 
   char line0[21] = {};
-  snprintf(line0, sizeof(line0), "MODE:%-5s SD:%s", modeLabel(status.mode), status.sd_ready ? "OK" : "--");
+  snprintf(line0,
+           sizeof(line0),
+           "%-5s SD:%s R:%lu",
+           modeLabel(status.mode),
+           status.sd_ready ? "OK" : "--",
+           static_cast<unsigned long>(status.record_count));
   writeText(0, 0, line0);
 
   char line1[21] = {};
-  snprintf(line1, sizeof(line1), "TXT:%s GFX:%s KEY:%s",
-           status.text_display_ready ? "Y" : "N",
-           status.graphics_display_ready ? "Y" : "N",
-           status.keyboard_ready ? "Y" : "N");
+  if (status.input_active && status.input_line[0] != '\0') {
+    snprintf(line1, sizeof(line1), "IN:%s", status.input_line);
+  } else {
+    snprintf(line1, sizeof(line1), "ERR:%-8s", errorLabel(status.last_error));
+  }
   writeText(1, 0, line1);
 
+  char x_value[16] = {};
+  char y_value[16] = {};
+  if (status.stack_used > 0) {
+    formatValue(status.stack_values[0], x_value, sizeof(x_value));
+  } else {
+    strncpy(x_value, "-", sizeof(x_value) - 1);
+  }
+  if (status.stack_used > 1) {
+    formatValue(status.stack_values[1], y_value, sizeof(y_value));
+  } else {
+    strncpy(y_value, "-", sizeof(y_value) - 1);
+  }
+
   char line2[21] = {};
-  snprintf(line2, sizeof(line2), "ERR:%-8s", errorLabel(status.last_error));
+  snprintf(line2, sizeof(line2), "X:%s", x_value);
   writeText(2, 0, line2);
 
   char line3[21] = {};
-  snprintf(line3, sizeof(line3), "UP %10lu ms", now_ms);
+  snprintf(line3, sizeof(line3), "Y:%s S:%lu", y_value, static_cast<unsigned long>(status.session_id));
   writeText(3, 0, line3);
 
   g_page_buffer.last_render_ms = now_ms;

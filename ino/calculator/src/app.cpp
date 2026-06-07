@@ -1,11 +1,7 @@
 /*
  * 文件：app.cpp
- * 说明：应用主入口的最小骨架实现。
- * 设计意图：先建立系统启动与周期调度框架，后续再逐步接入键盘、显示、存储和计算核心。
- * 当前阶段边界：
- * 1. 这里只完成最基础的系统状态与 GPIO 初始化。
- * 2. 显示、存储、计算逻辑暂未真正接入，因此相关状态先保留为“未完成”。
- * 3. 这样做是为了先把骨架站稳，再逐模块接功能，避免一次把太多未验证逻辑混在一起。
+ * 说明：应用主入口的第一版串联实现。
+ * 设计意图：先把键盘输入、RPN 栈、会话日志和状态回填打通，再逐步补真实显示与外设细节。
  */
 
 #include "../include/app.h"
@@ -20,12 +16,335 @@
 #include "../include/pins.h"
 #include "../include/storage_sd.h"
 
+#include <stdlib.h>
+#include <string.h>
+
 namespace app {
 namespace {
 
+enum class AppKey : uint8_t {
+  kUnknown = 0,
+  kDigit0,
+  kDigit1,
+  kDigit2,
+  kDigit3,
+  kDigit4,
+  kDigit5,
+  kDigit6,
+  kDigit7,
+  kDigit8,
+  kDigit9,
+  kDecimalPoint,
+  kToggleSign,
+  kAdd,
+  kSubtract,
+  kMultiply,
+  kDivide,
+  kEnter,
+  kDrop,
+  kDup,
+  kSwap,
+  kRollUp,
+  kRollDown,
+  kClearX,
+  kLastX,
+  kEquals,
+};
+
 // 全局系统状态。
-// 当前作为应用层最小单例状态存在，后续若状态复杂度提升，可再拆分为更明确的状态对象。
+// 这一版先维持单一状态对象，确保输入、计算、存储和显示都能读到同一份运行视图。
 SystemStatus g_status;
+
+// 当前数字输入缓冲。
+// 这一层先把“按键输入中的数字串”独立出来，再由 = / ENTER 提交进 RPN 栈。
+char g_input_buffer[config::kInputBufferSize] = {};
+
+ErrorCode mapCalculatorResult(calculator_core::ResultCode result) {
+  switch (result) {
+    case calculator_core::ResultCode::kOk:
+      return ErrorCode::kOk;
+    case calculator_core::ResultCode::kDivisionByZero:
+      return ErrorCode::kDivisionByZero;
+    case calculator_core::ResultCode::kOverflow:
+      return ErrorCode::kOverflow;
+    case calculator_core::ResultCode::kStackUnderflow:
+    case calculator_core::ResultCode::kStackOverflow:
+    case calculator_core::ResultCode::kInvalidArgument:
+    default:
+      return ErrorCode::kStackError;
+  }
+}
+
+ErrorCode mapStorageResult(storage_sd::ResultCode result) {
+  switch (result) {
+    case storage_sd::ResultCode::kOk:
+      return ErrorCode::kOk;
+    case storage_sd::ResultCode::kNotReady:
+      return ErrorCode::kSdInitFailed;
+    case storage_sd::ResultCode::kNoActiveSession:
+    case storage_sd::ResultCode::kPathTooLong:
+    case storage_sd::ResultCode::kBufferTooLong:
+    default:
+      return ErrorCode::kFileError;
+  }
+}
+
+void syncInputLine() {
+  strncpy(g_status.input_line, g_input_buffer, sizeof(g_status.input_line) - 1);
+  g_status.input_line[sizeof(g_status.input_line) - 1] = '\0';
+  g_status.input_active = (g_input_buffer[0] != '\0');
+}
+
+void clearInputBuffer() {
+  g_input_buffer[0] = '\0';
+  syncInputLine();
+}
+
+bool appendInputChar(char character) {
+  const size_t length = strlen(g_input_buffer);
+  if (length + 1 >= sizeof(g_input_buffer)) {
+    g_status.last_error = ErrorCode::kOverflow;
+    return false;
+  }
+
+  g_input_buffer[length] = character;
+  g_input_buffer[length + 1] = '\0';
+  syncInputLine();
+  g_status.last_error = ErrorCode::kOk;
+  return true;
+}
+
+bool hasDecimalPoint() {
+  return strchr(g_input_buffer, '.') != nullptr;
+}
+
+void toggleInputSign() {
+  if (g_input_buffer[0] == '\0') {
+    strncpy(g_input_buffer, "-", sizeof(g_input_buffer) - 1);
+    g_input_buffer[sizeof(g_input_buffer) - 1] = '\0';
+    syncInputLine();
+    g_status.last_error = ErrorCode::kOk;
+    return;
+  }
+
+  if (g_input_buffer[0] == '-') {
+    memmove(g_input_buffer, g_input_buffer + 1, strlen(g_input_buffer));
+  } else if (strlen(g_input_buffer) + 1 < sizeof(g_input_buffer)) {
+    memmove(g_input_buffer + 1, g_input_buffer, strlen(g_input_buffer) + 1);
+    g_input_buffer[0] = '-';
+  }
+
+  syncInputLine();
+  g_status.last_error = ErrorCode::kOk;
+}
+
+AppKey mapKey(uint8_t row, uint8_t col) {
+  if (row == 2 && col == 0) return AppKey::kDigit7;
+  if (row == 2 && col == 1) return AppKey::kDigit8;
+  if (row == 2 && col == 2) return AppKey::kDigit9;
+  if (row == 2 && col == 3) return AppKey::kDivide;
+  if (row == 3 && col == 0) return AppKey::kDigit4;
+  if (row == 3 && col == 1) return AppKey::kDigit5;
+  if (row == 3 && col == 2) return AppKey::kDigit6;
+  if (row == 3 && col == 3) return AppKey::kMultiply;
+  if (row == 4 && col == 0) return AppKey::kDigit1;
+  if (row == 4 && col == 1) return AppKey::kDigit2;
+  if (row == 4 && col == 2) return AppKey::kDigit3;
+  if (row == 4 && col == 3) return AppKey::kSubtract;
+  if (row == 5 && col == 0) return AppKey::kDigit0;
+  if (row == 5 && col == 1) return AppKey::kDecimalPoint;
+  if (row == 5 && col == 2) return AppKey::kToggleSign;
+  if (row == 5 && col == 3) return AppKey::kAdd;
+  if (row == 5 && col == 9) return AppKey::kEquals;
+  if (row == 6 && col == 0) return AppKey::kEnter;
+  if (row == 6 && col == 1) return AppKey::kSwap;
+  if (row == 6 && col == 2) return AppKey::kDrop;
+  if (row == 6 && col == 3) return AppKey::kDup;
+  if (row == 6 && col == 4) return AppKey::kRollUp;
+  if (row == 6 && col == 5) return AppKey::kRollDown;
+  if (row == 6 && col == 6) return AppKey::kClearX;
+  if (row == 6 && col == 7) return AppKey::kLastX;
+  return AppKey::kUnknown;
+}
+
+void appendSessionLog(const char* text, unsigned long now_ms) {
+  const storage_sd::ResultCode result = storage_sd::appendLogLine(text, now_ms);
+  if (result != storage_sd::ResultCode::kOk) {
+    g_status.last_error = mapStorageResult(result);
+  }
+}
+
+bool commitInput(unsigned long now_ms) {
+  if (g_input_buffer[0] == '\0' || strcmp(g_input_buffer, "-") == 0) {
+    clearInputBuffer();
+    return true;
+  }
+
+  char* end_ptr = nullptr;
+  const double value = strtod(g_input_buffer, &end_ptr);
+  if (end_ptr == g_input_buffer || (end_ptr != nullptr && *end_ptr != '\0')) {
+    g_status.last_error = ErrorCode::kStackError;
+    return false;
+  }
+
+  const calculator_core::ResultCode result = calculator_core::push(value);
+  g_status.last_error = mapCalculatorResult(result);
+  if (result != calculator_core::ResultCode::kOk) {
+    return false;
+  }
+
+  appendSessionLog(g_input_buffer, now_ms);
+  clearInputBuffer();
+  return true;
+}
+
+void handleBinaryOperation(AppKey key, unsigned long now_ms) {
+  if (!commitInput(now_ms)) {
+    return;
+  }
+
+  calculator_core::ResultCode result = calculator_core::ResultCode::kOk;
+  switch (key) {
+    case AppKey::kAdd:
+      result = calculator_core::add();
+      break;
+    case AppKey::kSubtract:
+      result = calculator_core::subtract();
+      break;
+    case AppKey::kMultiply:
+      result = calculator_core::multiply();
+      break;
+    case AppKey::kDivide:
+      result = calculator_core::divide();
+      break;
+    default:
+      return;
+  }
+
+  g_status.last_error = mapCalculatorResult(result);
+  if (result == calculator_core::ResultCode::kOk) {
+    appendSessionLog("op", now_ms);
+  }
+}
+
+void handleStackOperation(AppKey key, unsigned long now_ms) {
+  calculator_core::ResultCode result = calculator_core::ResultCode::kOk;
+
+  switch (key) {
+    case AppKey::kEnter:
+      if (!commitInput(now_ms)) {
+        return;
+      }
+      result = calculator_core::enter();
+      break;
+    case AppKey::kDrop:
+    case AppKey::kClearX:
+      if (g_status.input_active) {
+        clearInputBuffer();
+        g_status.last_error = ErrorCode::kOk;
+        return;
+      }
+      result = calculator_core::drop();
+      break;
+    case AppKey::kDup:
+      if (!commitInput(now_ms)) {
+        return;
+      }
+      result = calculator_core::dup();
+      break;
+    case AppKey::kSwap:
+      if (!commitInput(now_ms)) {
+        return;
+      }
+      result = calculator_core::swapXY();
+      break;
+    case AppKey::kRollUp:
+      if (!commitInput(now_ms)) {
+        return;
+      }
+      result = calculator_core::rollUp();
+      break;
+    case AppKey::kRollDown:
+      if (!commitInput(now_ms)) {
+        return;
+      }
+      result = calculator_core::rollDown();
+      break;
+    case AppKey::kLastX:
+      if (!commitInput(now_ms)) {
+        return;
+      }
+      result = calculator_core::recallLastX();
+      break;
+    default:
+      return;
+  }
+
+  g_status.last_error = mapCalculatorResult(result);
+  if (result == calculator_core::ResultCode::kOk) {
+    appendSessionLog("stack", now_ms);
+  }
+}
+
+void handleKeyEvent(const keyboard_matrix_10x10::KeyEvent& event, unsigned long now_ms) {
+  if (event.type != keyboard_matrix_10x10::KeyEventType::kPressed) {
+    return;
+  }
+
+  const AppKey key = mapKey(event.row, event.col);
+  switch (key) {
+    case AppKey::kDigit0: appendInputChar('0'); break;
+    case AppKey::kDigit1: appendInputChar('1'); break;
+    case AppKey::kDigit2: appendInputChar('2'); break;
+    case AppKey::kDigit3: appendInputChar('3'); break;
+    case AppKey::kDigit4: appendInputChar('4'); break;
+    case AppKey::kDigit5: appendInputChar('5'); break;
+    case AppKey::kDigit6: appendInputChar('6'); break;
+    case AppKey::kDigit7: appendInputChar('7'); break;
+    case AppKey::kDigit8: appendInputChar('8'); break;
+    case AppKey::kDigit9: appendInputChar('9'); break;
+    case AppKey::kDecimalPoint:
+      if (!hasDecimalPoint()) {
+        if (g_input_buffer[0] == '\0' || strcmp(g_input_buffer, "-") == 0) {
+          appendInputChar('0');
+        }
+        appendInputChar('.');
+      }
+      break;
+    case AppKey::kToggleSign:
+      toggleInputSign();
+      break;
+    case AppKey::kAdd:
+    case AppKey::kSubtract:
+    case AppKey::kMultiply:
+    case AppKey::kDivide:
+      handleBinaryOperation(key, now_ms);
+      break;
+    case AppKey::kEnter:
+    case AppKey::kDrop:
+    case AppKey::kDup:
+    case AppKey::kSwap:
+    case AppKey::kRollUp:
+    case AppKey::kRollDown:
+    case AppKey::kClearX:
+    case AppKey::kLastX:
+      handleStackOperation(key, now_ms);
+      break;
+    case AppKey::kEquals:
+      commitInput(now_ms);
+      break;
+    case AppKey::kUnknown:
+    default:
+      break;
+  }
+}
+
+void processKeyboardEvents(unsigned long now_ms) {
+  keyboard_matrix_10x10::KeyEvent event;
+  while (keyboard_matrix_10x10::popEvent(event)) {
+    handleKeyEvent(event, now_ms);
+  }
+}
 
 /*
  * 函数：initializeReservedPins
@@ -51,20 +370,14 @@ void initializeReservedPins() {
 /*
  * 函数：initializeKeyboardPins
  * 说明：初始化 10x10 键盘矩阵的行列引脚。
- * 为什么这样做：
- * 1. 行线初始化为输出高电平，是为了默认“不激活任何一行”。
- * 2. 列线初始化为输入上拉，是为了后续扫描时能稳定读到默认高电平。
- * 3. 这里只做硬件层预处理，不在此处执行真正的按键扫描。
  */
 void initializeKeyboardPins() {
   for (uint8_t row_pin : pinout::kKeyboardRowPins) {
     pinMode(row_pin, OUTPUT);
-    // 行线默认拉高，避免上电后误判为某一行被激活。
     digitalWrite(row_pin, HIGH);
   }
 
   for (uint8_t col_pin : pinout::kKeyboardColPins) {
-    // 列线使用上拉输入，配合后续“按下读低”的矩阵扫描逻辑。
     pinMode(col_pin, INPUT_PULLUP);
   }
 
@@ -73,13 +386,9 @@ void initializeKeyboardPins() {
 
 /*
  * 函数：initializePeripheralStatus
- * 说明：初始化当前阶段尚未接入真实驱动的外设状态。
- * 为什么这样做：
- * 1. 当前骨架阶段还没有实际初始化 LCD、ST7920、SD。
- * 2. 明确标记为未完成，比假装初始化成功更安全，后续调试时也更容易定位。
+ * 说明：同步当前阶段可直接得出的外设状态。
  */
 void initializePeripheralStatus() {
-  // 当前阶段由各模块自行维护 ready 状态，这里统一把结果同步到应用层状态。
   g_status.text_display_ready = display_text_lcd2004::isReady();
   g_status.graphics_display_ready = display_graphics_st7920::isReady();
   g_status.sd_ready = storage_sd::isReady();
@@ -90,13 +399,6 @@ void initializePeripheralStatus() {
   }
 }
 
-/*
- * 函数：initializeModules
- * 说明：初始化已拆分出的功能模块骨架。
- * 为什么这样做：
- * 1. 应用层只负责调度顺序，不直接写每个模块内部细节。
- * 2. 后续新增模块时，只需要在这里接入初始化和周期入口。
- */
 void initializeModules() {
   calculator_core::setup();
   keyboard_matrix_10x10::setup();
@@ -105,41 +407,50 @@ void initializeModules() {
   diagnostics::setup();
 }
 
-/*
- * 函数：tickModules
- * 说明：按统一顺序轮询各模块。
- * 为什么这样做：
- * 1. 键盘先扫，再给显示和业务层用，是更自然的事件流方向。
- * 2. 显示与诊断都放在后面，避免它们抢占输入初始化路径。
- */
+void initializeStorageSession() {
+  const storage_sd::ResultCode result = storage_sd::startSession(1, 0);
+  g_status.last_error = mapStorageResult(result);
+  if (result == storage_sd::ResultCode::kOk) {
+    appendSessionLog("session start", 0);
+    g_status.last_error = ErrorCode::kOk;
+  }
+}
+
+void refreshSystemStatus() {
+  const calculator_core::StackState& stack = calculator_core::stackState();
+  const storage_sd::StorageState& storage = storage_sd::state();
+
+  g_status.keyboard_ready = keyboard_matrix_10x10::isReady();
+  g_status.text_display_ready = display_text_lcd2004::isReady();
+  g_status.graphics_display_ready = display_graphics_st7920::isReady();
+  g_status.sd_ready = storage_sd::isReady();
+  g_status.session_active = storage.session_active;
+  g_status.session_id = storage.session_id;
+  g_status.record_count = storage.record_count;
+  g_status.stack_used = stack.used;
+
+  for (uint8_t index = 0; index < config::kRpnStackDepth; ++index) {
+    g_status.stack_values[index] = stack.values[index];
+  }
+
+  strncpy(g_status.storage_path, storage.current_path, sizeof(g_status.storage_path) - 1);
+  g_status.storage_path[sizeof(g_status.storage_path) - 1] = '\0';
+  syncInputLine();
+}
+
 void tickModules(unsigned long now_ms) {
   keyboard_matrix_10x10::tick(now_ms);
+  processKeyboardEvents(now_ms);
   calculator_core::tick(now_ms);
   storage_sd::tick(now_ms);
+  refreshSystemStatus();
   display_manager::tick(now_ms, g_status);
   diagnostics::tick(now_ms, g_status);
 }
 
 /*
- * 函数：refreshSystemStatus
- * 说明：把各模块状态回填到应用层总状态。
- * 为什么这样做：
- * 1. 业务层和显示层通常只关心一份统一状态，而不是分别询问每个模块。
- * 2. 后续如果要做状态页或串口诊断，这个总状态会更好用。
- */
-void refreshSystemStatus() {
-  g_status.keyboard_ready = keyboard_matrix_10x10::isReady();
-  g_status.text_display_ready = display_text_lcd2004::isReady();
-  g_status.graphics_display_ready = display_graphics_st7920::isReady();
-  g_status.sd_ready = storage_sd::isReady();
-}
-
-/*
  * 函数：updateHeartbeat
  * 说明：周期性翻转状态灯，作为最小运行心跳。
- * 为什么这样做：
- * 1. 在显示和串口调试都还没接起来时，心跳灯是最便宜的“系统还活着”信号。
- * 2. 后续即使系统复杂了，这个机制仍然可保留为基础维护手段。
  */
 void updateHeartbeat() {
   static unsigned long last_toggle_ms = 0;
@@ -158,25 +469,23 @@ void updateHeartbeat() {
 }  // namespace
 
 void setup() {
-  // 初始化顺序先从“不会依赖其他模块的底层引脚”开始，避免后续外设接入时互相覆盖状态。
   initializeReservedPins();
   initializeKeyboardPins();
   initializeModules();
+  clearInputBuffer();
+  initializeStorageSession();
   initializePeripheralStatus();
   refreshSystemStatus();
   diagnostics::reportStartupStatus(g_status);
 }
 
 void loop() {
-  // 当前阶段先只保留最基础的活性指示，后续在这里补键盘扫描、界面刷新和存储轮询。
   const unsigned long now = millis();
   tickModules(now);
-  refreshSystemStatus();
   updateHeartbeat();
 }
 
 const SystemStatus& status() {
-  // 返回只读引用，避免调用方随意篡改应用层状态。
   return g_status;
 }
 

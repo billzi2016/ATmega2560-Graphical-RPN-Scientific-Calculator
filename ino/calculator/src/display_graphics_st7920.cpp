@@ -87,11 +87,34 @@ void clearPage() {
   clearString(g_page.mode_label, sizeof(g_page.mode_label));
   clearString(g_page.error_label, sizeof(g_page.error_label));
   clearString(g_page.status_line, sizeof(g_page.status_line));
+  clearString(g_page.stack_x, sizeof(g_page.stack_x));
+  clearString(g_page.stack_y, sizeof(g_page.stack_y));
   g_page.sd_ready = false;
   g_page.keyboard_ready = false;
   g_page.text_ready = false;
   g_page.graphics_ready = false;
   g_page.last_render_ms = 0;
+}
+
+void formatValue(double value, char* buffer, size_t length) {
+  if (buffer == nullptr || length == 0) {
+    return;
+  }
+
+  dtostrf(value, 1, 4, buffer);
+
+  size_t first_non_space = 0;
+  while (buffer[first_non_space] == ' ' && buffer[first_non_space] != '\0') {
+    ++first_non_space;
+  }
+
+  if (first_non_space > 0) {
+    size_t write_index = 0;
+    while (buffer[first_non_space] != '\0' && write_index + 1 < length) {
+      buffer[write_index++] = buffer[first_non_space++];
+    }
+    buffer[write_index] = '\0';
+  }
 }
 
 void buildGraphPage(const SystemStatus& status, unsigned long now_ms) {
@@ -105,6 +128,30 @@ void buildGraphPage(const SystemStatus& status, unsigned long now_ms) {
            status.keyboard_ready ? 'Y' : 'N',
            status.text_display_ready ? 'Y' : 'N');
   writeString(g_page.status_line, sizeof(g_page.status_line), status_line);
+
+  char stack_x[17] = {};
+  char stack_y[17] = {};
+
+  if (status.stack_used > 0) {
+    char value_buffer[12] = {};
+    formatValue(status.stack_values[0], value_buffer, sizeof(value_buffer));
+    snprintf(stack_x, sizeof(stack_x), "X:%s", value_buffer);
+  } else {
+    snprintf(stack_x, sizeof(stack_x), "X:-");
+  }
+
+  if (status.stack_used > 1) {
+    char value_buffer[12] = {};
+    formatValue(status.stack_values[1], value_buffer, sizeof(value_buffer));
+    snprintf(stack_y, sizeof(stack_y), "Y:%s", value_buffer);
+  } else if (status.input_active && status.input_line[0] != '\0') {
+    snprintf(stack_y, sizeof(stack_y), "IN:%s", status.input_line);
+  } else {
+    snprintf(stack_y, sizeof(stack_y), "IN:-");
+  }
+
+  writeString(g_page.stack_x, sizeof(g_page.stack_x), stack_x);
+  writeString(g_page.stack_y, sizeof(g_page.stack_y), stack_y);
 
   g_page.sd_ready = status.sd_ready;
   g_page.keyboard_ready = status.keyboard_ready;

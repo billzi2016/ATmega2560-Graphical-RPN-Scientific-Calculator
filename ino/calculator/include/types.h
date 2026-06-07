@@ -11,6 +11,8 @@
 
 #include <Arduino.h>
 
+#include "config.h"
+
 enum class AppMode : uint8_t {
   kScientific = 0,
   kProgrammer,
@@ -53,4 +55,12 @@ struct SystemStatus {
   bool text_display_ready = false;
   bool graphics_display_ready = false;
   bool keyboard_ready = false;
+  bool session_active = false;
+  bool input_active = false;
+  uint8_t stack_used = 0;
+  uint32_t session_id = 0;
+  uint32_t record_count = 0;
+  double stack_values[config::kRpnStackDepth] = {};
+  char input_line[config::kInputBufferSize] = {};
+  char storage_path[config::kHistoryPathBufferSize] = {};
 };

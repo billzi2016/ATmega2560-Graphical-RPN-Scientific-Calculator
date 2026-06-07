@@ -19,6 +19,8 @@ struct GraphicsPage {
   char mode_label[9] = {};
   char error_label[13] = {};
   char status_line[17] = {};
+  char stack_x[17] = {};
+  char stack_y[17] = {};
   bool sd_ready = false;
   bool keyboard_ready = false;
   bool text_ready = false;
