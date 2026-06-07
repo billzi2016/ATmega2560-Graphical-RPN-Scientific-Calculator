@@ -166,6 +166,56 @@ void buildHomePage(const SystemStatus& status, unsigned long now_ms) {
   g_page_buffer.last_render_ms = now_ms;
 }
 
+void buildGraphWindowPage(const SystemStatus& status, unsigned long now_ms) {
+  clearBuffer();
+
+  char step_value[12] = {};
+  char x_min[12] = {};
+  char x_max[12] = {};
+  char y_min[12] = {};
+  char y_max[12] = {};
+
+  formatValue(status.graph_window_step, step_value, sizeof(step_value));
+  formatValue(status.graph_x_min, x_min, sizeof(x_min));
+  formatValue(status.graph_x_max, x_max, sizeof(x_max));
+  formatValue(status.graph_y_min, y_min, sizeof(y_min));
+  formatValue(status.graph_y_max, y_max, sizeof(y_max));
+
+  char line0[21] = {};
+  char line1[21] = {};
+  char line2[21] = {};
+  char line3[21] = {};
+
+  snprintf(line0,
+           sizeof(line0),
+           "%cXN:%s d:%s",
+           status.graph_window_field == GraphWindowField::kXMin ? '>' : ' ',
+           x_min,
+           step_value);
+  snprintf(line1,
+           sizeof(line1),
+           "%cXX:%s",
+           status.graph_window_field == GraphWindowField::kXMax ? '>' : ' ',
+           x_max);
+  snprintf(line2,
+           sizeof(line2),
+           "%cYN:%s",
+           status.graph_window_field == GraphWindowField::kYMin ? '>' : ' ',
+           y_min);
+  snprintf(line3,
+           sizeof(line3),
+           "%cYX:%s",
+           status.graph_window_field == GraphWindowField::kYMax ? '>' : ' ',
+           y_max);
+
+  writeText(0, 0, line0);
+  writeText(1, 0, line1);
+  writeText(2, 0, line2);
+  writeText(3, 0, line3);
+
+  g_page_buffer.last_render_ms = now_ms;
+}
+
 bool lineChanged(uint8_t row) {
   return strncmp(g_page_buffer.lines[row], g_last_flushed_lines[row], 20) != 0;
 }
@@ -213,7 +263,11 @@ void tick(unsigned long now_ms, const SystemStatus& status) {
     return;
   }
 
-  buildHomePage(status, now_ms);
+  if (status.screen == AppScreen::kGraphWindow) {
+    buildGraphWindowPage(status, now_ms);
+  } else {
+    buildHomePage(status, now_ms);
+  }
   flushDisplayIfNeeded();
   g_last_refresh_ms = now_ms;
 }

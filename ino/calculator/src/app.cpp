@@ -51,9 +51,13 @@ enum class AppKey : uint8_t {
   kEquals,
   kGraphMode,
   kTextMode,
+  kPlotWindow,
+  kOk,
+  kBack,
   kPanLeft,
   kPanRight,
   kPanUp,
+  kPanDown,
   kZoomIn,
   kZoomOut,
   kWindowReset,
@@ -67,11 +71,27 @@ SystemStatus g_status;
 // 这一层先把“按键输入中的数字串”独立出来，再由 = / ENTER 提交进 RPN 栈。
 char g_input_buffer[config::kInputBufferSize] = {};
 
+void resetGraphEditor() {
+  g_status.graph_window_field = GraphWindowField::kXMin;
+  g_status.graph_window_step = 1.0;
+}
+
 void resetGraphWindow() {
   g_status.graph_x_min = -10.0;
   g_status.graph_x_max = 10.0;
   g_status.graph_y_min = -10.0;
   g_status.graph_y_max = 10.0;
+}
+
+void ensureGraphWindowValid() {
+  const double kMinimumSpan = 0.001;
+
+  if (g_status.graph_x_max - g_status.graph_x_min < kMinimumSpan) {
+    g_status.graph_x_max = g_status.graph_x_min + kMinimumSpan;
+  }
+  if (g_status.graph_y_max - g_status.graph_y_min < kMinimumSpan) {
+    g_status.graph_y_max = g_status.graph_y_min + kMinimumSpan;
+  }
 }
 
 void zoomGraphWindow(double factor) {
@@ -91,6 +111,69 @@ void panGraphWindow(double delta_x, double delta_y) {
   g_status.graph_x_max += delta_x;
   g_status.graph_y_min += delta_y;
   g_status.graph_y_max += delta_y;
+}
+
+void selectPreviousGraphField() {
+  switch (g_status.graph_window_field) {
+    case GraphWindowField::kXMin:
+      g_status.graph_window_field = GraphWindowField::kYMax;
+      break;
+    case GraphWindowField::kXMax:
+      g_status.graph_window_field = GraphWindowField::kXMin;
+      break;
+    case GraphWindowField::kYMin:
+      g_status.graph_window_field = GraphWindowField::kXMax;
+      break;
+    case GraphWindowField::kYMax:
+      g_status.graph_window_field = GraphWindowField::kYMin;
+      break;
+  }
+}
+
+void selectNextGraphField() {
+  switch (g_status.graph_window_field) {
+    case GraphWindowField::kXMin:
+      g_status.graph_window_field = GraphWindowField::kXMax;
+      break;
+    case GraphWindowField::kXMax:
+      g_status.graph_window_field = GraphWindowField::kYMin;
+      break;
+    case GraphWindowField::kYMin:
+      g_status.graph_window_field = GraphWindowField::kYMax;
+      break;
+    case GraphWindowField::kYMax:
+      g_status.graph_window_field = GraphWindowField::kXMin;
+      break;
+  }
+}
+
+void adjustGraphStep(double scale) {
+  g_status.graph_window_step *= scale;
+  if (g_status.graph_window_step < 0.001) {
+    g_status.graph_window_step = 0.001;
+  }
+  if (g_status.graph_window_step > 1000.0) {
+    g_status.graph_window_step = 1000.0;
+  }
+}
+
+void adjustSelectedGraphField(double delta) {
+  switch (g_status.graph_window_field) {
+    case GraphWindowField::kXMin:
+      g_status.graph_x_min += delta;
+      break;
+    case GraphWindowField::kXMax:
+      g_status.graph_x_max += delta;
+      break;
+    case GraphWindowField::kYMin:
+      g_status.graph_y_min += delta;
+      break;
+    case GraphWindowField::kYMax:
+      g_status.graph_y_max += delta;
+      break;
+  }
+
+  ensureGraphWindowValid();
 }
 
 ErrorCode mapCalculatorResult(calculator_core::ResultCode result) {
@@ -174,6 +257,8 @@ void toggleInputSign() {
 
 AppKey mapKey(uint8_t row, uint8_t col) {
   if (row == 0 && col == 8) return AppKey::kPanUp;
+  if (row == 1 && col == 3) return AppKey::kOk;
+  if (row == 1 && col == 5) return AppKey::kBack;
   if (row == 2 && col == 0) return AppKey::kDigit7;
   if (row == 2 && col == 1) return AppKey::kDigit8;
   if (row == 2 && col == 2) return AppKey::kDigit9;
@@ -204,8 +289,10 @@ AppKey mapKey(uint8_t row, uint8_t col) {
   if (row == 1 && col == 6) return AppKey::kZoomIn;
   if (row == 1 && col == 7) return AppKey::kZoomOut;
   if (row == 1 && col == 8) return AppKey::kWindowReset;
+  if (row == 1 && col == 9) return AppKey::kPanDown;
   if (row == 9 && col == 3) return AppKey::kGraphMode;
   if (row == 9 && col == 4) return AppKey::kTextMode;
+  if (row == 9 && col == 6) return AppKey::kPlotWindow;
   return AppKey::kUnknown;
 }
 
@@ -334,15 +421,80 @@ void handleKeyEvent(const keyboard_matrix_10x10::KeyEvent& event, unsigned long 
   }
 
   const AppKey key = mapKey(event.row, event.col);
+  if (g_status.mode == AppMode::kGraph && g_status.screen == AppScreen::kGraphWindow) {
+    switch (key) {
+      case AppKey::kTextMode:
+        g_status.mode = AppMode::kScientific;
+        g_status.screen = AppScreen::kTextHome;
+        g_status.last_error = ErrorCode::kOk;
+        return;
+      case AppKey::kGraphMode:
+      case AppKey::kBack:
+      case AppKey::kOk:
+        g_status.screen = AppScreen::kGraphHome;
+        g_status.last_error = ErrorCode::kOk;
+        return;
+      case AppKey::kPlotWindow:
+        g_status.screen = AppScreen::kGraphWindow;
+        g_status.last_error = ErrorCode::kOk;
+        return;
+      case AppKey::kPanUp:
+        selectPreviousGraphField();
+        g_status.last_error = ErrorCode::kOk;
+        return;
+      case AppKey::kPanDown:
+        selectNextGraphField();
+        g_status.last_error = ErrorCode::kOk;
+        return;
+      case AppKey::kPanLeft:
+        adjustSelectedGraphField(-g_status.graph_window_step);
+        g_status.last_error = ErrorCode::kOk;
+        return;
+      case AppKey::kPanRight:
+        adjustSelectedGraphField(g_status.graph_window_step);
+        g_status.last_error = ErrorCode::kOk;
+        return;
+      case AppKey::kZoomIn:
+        adjustGraphStep(0.1);
+        g_status.last_error = ErrorCode::kOk;
+        return;
+      case AppKey::kZoomOut:
+        adjustGraphStep(10.0);
+        g_status.last_error = ErrorCode::kOk;
+        return;
+      case AppKey::kWindowReset:
+        resetGraphWindow();
+        resetGraphEditor();
+        g_status.last_error = ErrorCode::kOk;
+        return;
+      default:
+        break;
+    }
+  }
+
   switch (key) {
     case AppKey::kGraphMode:
       g_status.mode = AppMode::kGraph;
       g_status.screen = AppScreen::kGraphHome;
       g_status.last_error = ErrorCode::kOk;
       break;
+    case AppKey::kPlotWindow:
+      g_status.mode = AppMode::kGraph;
+      g_status.screen = AppScreen::kGraphWindow;
+      g_status.last_error = ErrorCode::kOk;
+      break;
     case AppKey::kTextMode:
       g_status.mode = AppMode::kScientific;
       g_status.screen = AppScreen::kTextHome;
+      g_status.last_error = ErrorCode::kOk;
+      break;
+    case AppKey::kBack:
+      if (g_status.mode == AppMode::kGraph) {
+        g_status.screen = AppScreen::kGraphHome;
+        g_status.last_error = ErrorCode::kOk;
+      }
+      break;
+    case AppKey::kOk:
       g_status.last_error = ErrorCode::kOk;
       break;
     case AppKey::kPanLeft:
@@ -360,6 +512,12 @@ void handleKeyEvent(const keyboard_matrix_10x10::KeyEvent& event, unsigned long 
     case AppKey::kPanUp:
       if (g_status.mode == AppMode::kGraph) {
         panGraphWindow(0.0, (g_status.graph_y_max - g_status.graph_y_min) * 0.1);
+        g_status.last_error = ErrorCode::kOk;
+      }
+      break;
+    case AppKey::kPanDown:
+      if (g_status.mode == AppMode::kGraph) {
+        panGraphWindow(0.0, -(g_status.graph_y_max - g_status.graph_y_min) * 0.1);
         g_status.last_error = ErrorCode::kOk;
       }
       break;
@@ -558,6 +716,7 @@ void updateHeartbeat() {
 
 void setup() {
   resetGraphWindow();
+  resetGraphEditor();
   initializeReservedPins();
   initializeKeyboardPins();
   initializeModules();

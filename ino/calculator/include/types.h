@@ -26,9 +26,19 @@ enum class AppMode : uint8_t {
 enum class AppScreen : uint8_t {
   kTextHome = 0,
   kGraphHome,
+  kGraphWindow,
   kHistoryView,
   kFileView,
   kSettings,
+};
+
+// 图形窗口编辑字段。
+// 独立成枚举是为了让应用层和显示层都能明确知道当前正在编辑哪一项坐标范围。
+enum class GraphWindowField : uint8_t {
+  kXMin = 0,
+  kXMax,
+  kYMin,
+  kYMax,
 };
 
 // 统一错误码。
@@ -65,6 +75,8 @@ struct SystemStatus {
   double graph_x_max = 10.0;
   double graph_y_min = -10.0;
   double graph_y_max = 10.0;
+  GraphWindowField graph_window_field = GraphWindowField::kXMin;
+  double graph_window_step = 1.0;
   char input_line[config::kInputBufferSize] = {};
   char storage_path[config::kHistoryPathBufferSize] = {};
 };
