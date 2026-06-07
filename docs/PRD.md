@@ -36,7 +36,7 @@ Arduino Mega 2560 Graphical RPN Scientific Calculator
 - 上电自检
 - `SD` 卡异常提示
 - 键盘去抖、长按、重复输入控制
-- 图形界面的栈变化提示、函数曲线预览或输入辅助
+- 图形界面的函数输入、曲线绘制、`WINDOW / TRACE / VALUE / ZERO / MIN / MAX` 分析辅助
 
 ### 2.3 本期不强制实现
 - `RTC` 时间戳
@@ -172,6 +172,21 @@ Arduino Mega 2560 Graphical RPN Scientific Calculator
 - 模式标题与图标
 - 历史浏览辅助布局
 - 运算或函数执行时的图形反馈
+- 当前函数曲线绘制
+- `WINDOW` 视窗调整
+- `TRACE` 追踪当前 `x / y`
+- `VALUE` 对指定 `x` 求 `y=f(x)`
+- `ZERO` 在当前窗口范围内搜索零点
+- `MIN / MAX` 在当前窗口范围内搜索极值点
+
+### 4.6 当前图形分析能力
+- 函数表达式由用户输入，而不是固定写死在程序里
+- 当前绘图、`TRACE`、`VALUE`、`ZERO`、`MIN / MAX` 共用同一套函数求值器
+- `WINDOW` 页负责调整图形坐标范围
+- `TRACE` 页负责移动游标并查看当前点
+- `VALUE` 负责对指定 `x` 求值
+- `ZERO` 负责在当前窗口内搜索一个零点
+- `MIN / MAX` 负责在当前窗口内搜索局部极小值或极大值近似点
 
 #### 4.5.3 异常提示
 - `SD ERR`

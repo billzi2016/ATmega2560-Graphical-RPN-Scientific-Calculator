@@ -115,6 +115,14 @@ const char* errorLabel(ErrorCode error) {
       return "OVER";
     case ErrorCode::kFileError:
       return "FILE";
+    case ErrorCode::kParseError:
+      return "PARSE";
+    case ErrorCode::kDomainError:
+      return "DOMAIN";
+    case ErrorCode::kRootNotFound:
+      return "NOZERO";
+    case ErrorCode::kExtremumNotFound:
+      return "NOEXT";
     case ErrorCode::kNotImplemented:
       return "TODO";
     default:
@@ -320,6 +328,58 @@ void buildGraphZeroPage(const SystemStatus& status, unsigned long now_ms) {
   g_page_buffer.last_render_ms = now_ms;
 }
 
+void buildGraphMinPage(const SystemStatus& status, unsigned long now_ms) {
+  clearBuffer();
+
+  char x_value[12] = {};
+  char y_value[12] = {};
+  formatValue(status.graph_min_x, x_value, sizeof(x_value));
+  formatValue(status.graph_min_y, y_value, sizeof(y_value));
+
+  char line0[21] = {};
+  char line1[21] = {};
+  char line2[21] = {};
+  char line3[21] = {};
+
+  snprintf(line0, sizeof(line0), "MIN in window");
+  snprintf(line1, sizeof(line1), "X:%s", x_value);
+  snprintf(line2, sizeof(line2), "Y:%s", y_value);
+  snprintf(line3, sizeof(line3), "MENU=min MODE=max");
+
+  writeText(0, 0, line0);
+  writeText(1, 0, line1);
+  writeText(2, 0, line2);
+  writeText(3, 0, line3);
+
+  g_page_buffer.last_render_ms = now_ms;
+}
+
+void buildGraphMaxPage(const SystemStatus& status, unsigned long now_ms) {
+  clearBuffer();
+
+  char x_value[12] = {};
+  char y_value[12] = {};
+  formatValue(status.graph_max_x, x_value, sizeof(x_value));
+  formatValue(status.graph_max_y, y_value, sizeof(y_value));
+
+  char line0[21] = {};
+  char line1[21] = {};
+  char line2[21] = {};
+  char line3[21] = {};
+
+  snprintf(line0, sizeof(line0), "MAX in window");
+  snprintf(line1, sizeof(line1), "X:%s", x_value);
+  snprintf(line2, sizeof(line2), "Y:%s", y_value);
+  snprintf(line3, sizeof(line3), "MENU=min MODE=max");
+
+  writeText(0, 0, line0);
+  writeText(1, 0, line1);
+  writeText(2, 0, line2);
+  writeText(3, 0, line3);
+
+  g_page_buffer.last_render_ms = now_ms;
+}
+
 bool lineChanged(uint8_t row) {
   return strncmp(g_page_buffer.lines[row], g_last_flushed_lines[row], 20) != 0;
 }
@@ -377,6 +437,10 @@ void tick(unsigned long now_ms, const SystemStatus& status) {
     buildGraphValuePage(status, now_ms);
   } else if (status.screen == AppScreen::kGraphZeroView) {
     buildGraphZeroPage(status, now_ms);
+  } else if (status.screen == AppScreen::kGraphMinView) {
+    buildGraphMinPage(status, now_ms);
+  } else if (status.screen == AppScreen::kGraphMaxView) {
+    buildGraphMaxPage(status, now_ms);
   } else {
     buildHomePage(status, now_ms);
   }

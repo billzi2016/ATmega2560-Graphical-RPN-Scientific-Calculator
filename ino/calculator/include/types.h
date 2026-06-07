@@ -31,6 +31,8 @@ enum class AppScreen : uint8_t {
   kGraphFunctionEdit,
   kGraphValueView,
   kGraphZeroView,
+  kGraphMinView,
+  kGraphMaxView,
   kHistoryView,
   kFileView,
   kSettings,
@@ -59,6 +61,7 @@ enum class ErrorCode : uint8_t {
   kParseError,
   kDomainError,
   kRootNotFound,
+  kExtremumNotFound,
   kNotImplemented,
 };
 
@@ -95,6 +98,12 @@ struct SystemStatus {
   bool graph_zero_ready = false;
   double graph_zero_x = 0.0;
   double graph_zero_y = 0.0;
+  bool graph_min_ready = false;
+  double graph_min_x = 0.0;
+  double graph_min_y = 0.0;
+  bool graph_max_ready = false;
+  double graph_max_x = 0.0;
+  double graph_max_y = 0.0;
   char input_line[config::kInputBufferSize] = {};
   char function_expression[config::kFunctionBufferSize] = {};
   char storage_path[config::kHistoryPathBufferSize] = {};

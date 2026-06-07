@@ -8,6 +8,8 @@
 namespace keymap {
 
 AppKey mapKey(uint8_t row, uint8_t col) {
+  if (row == 0 && col == 2) return AppKey::kMinSearch;
+  if (row == 0 && col == 3) return AppKey::kMaxSearch;
   if (row == 0 && col == 6) return AppKey::kWindowPage;
   if (row == 0 && col == 7) return AppKey::kZeroSearch;
   if (row == 0 && col == 8) return AppKey::kPanUp;

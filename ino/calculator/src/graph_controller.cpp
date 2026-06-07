@@ -56,6 +56,12 @@ void resetGraphTrace(SystemStatus& status) {
   status.graph_zero_ready = false;
   status.graph_zero_x = 0.0;
   status.graph_zero_y = 0.0;
+  status.graph_min_ready = false;
+  status.graph_min_x = 0.0;
+  status.graph_min_y = 0.0;
+  status.graph_max_ready = false;
+  status.graph_max_x = 0.0;
+  status.graph_max_y = 0.0;
 }
 
 void resetGraphWindow(SystemStatus& status) {
@@ -178,6 +184,8 @@ ErrorCode mapFunctionResult(function_parser::ResultCode result) {
       return ErrorCode::kDomainError;
     case function_parser::ResultCode::kNoRootInRange:
       return ErrorCode::kRootNotFound;
+    case function_parser::ResultCode::kNoExtremumInRange:
+      return ErrorCode::kExtremumNotFound;
     case function_parser::ResultCode::kOverflow:
       return ErrorCode::kOverflow;
     case function_parser::ResultCode::kSyntaxError:
@@ -254,6 +262,54 @@ void computeGraphZero(SystemStatus& status) {
   status.screen = AppScreen::kGraphZeroView;
 }
 
+void computeGraphMinimum(SystemStatus& status) {
+  double x_value = 0.0;
+  double y_value = 0.0;
+  const function_parser::ResultCode result = function_parser::findMinimumInRange(
+      function_editor::expression(),
+      status.graph_x_min,
+      status.graph_x_max,
+      x_value,
+      y_value);
+
+  status.last_error = mapFunctionResult(result);
+  if (result != function_parser::ResultCode::kOk) {
+    return;
+  }
+
+  status.graph_min_ready = true;
+  status.graph_min_x = x_value;
+  status.graph_min_y = y_value;
+  status.graph_trace_active = true;
+  status.graph_trace_x = x_value;
+  status.graph_trace_y = y_value;
+  status.screen = AppScreen::kGraphMinView;
+}
+
+void computeGraphMaximum(SystemStatus& status) {
+  double x_value = 0.0;
+  double y_value = 0.0;
+  const function_parser::ResultCode result = function_parser::findMaximumInRange(
+      function_editor::expression(),
+      status.graph_x_min,
+      status.graph_x_max,
+      x_value,
+      y_value);
+
+  status.last_error = mapFunctionResult(result);
+  if (result != function_parser::ResultCode::kOk) {
+    return;
+  }
+
+  status.graph_max_ready = true;
+  status.graph_max_x = x_value;
+  status.graph_max_y = y_value;
+  status.graph_trace_active = true;
+  status.graph_trace_x = x_value;
+  status.graph_trace_y = y_value;
+  status.screen = AppScreen::kGraphMaxView;
+}
+
 bool handleFunctionEditPage(SystemStatus& status,
                             keymap::AppKey key,
                             uint8_t row,
@@ -309,6 +365,12 @@ bool handleValueOrZeroPage(SystemStatus& status, keymap::AppKey key) {
     case keymap::AppKey::kWindowPage:
       status.screen = AppScreen::kGraphWindow;
       status.last_error = ErrorCode::kOk;
+      return true;
+    case keymap::AppKey::kMinSearch:
+      computeGraphMinimum(status);
+      return true;
+    case keymap::AppKey::kMaxSearch:
+      computeGraphMaximum(status);
       return true;
     default:
       return false;
@@ -490,6 +552,18 @@ bool handleGraphHome(SystemStatus& status, keymap::AppKey key, const char* input
         return true;
       }
       return false;
+    case keymap::AppKey::kMinSearch:
+      if (status.mode == AppMode::kGraph) {
+        computeGraphMinimum(status);
+        return true;
+      }
+      return false;
+    case keymap::AppKey::kMaxSearch:
+      if (status.mode == AppMode::kGraph) {
+        computeGraphMaximum(status);
+        return true;
+      }
+      return false;
     case keymap::AppKey::kPanLeft:
       if (status.mode == AppMode::kGraph) {
         panGraphWindow(status, -(status.graph_x_max - status.graph_x_min) * 0.1, 0.0);
@@ -576,6 +650,8 @@ bool handleKey(SystemStatus& status,
       return true;
     case AppScreen::kGraphValueView:
     case AppScreen::kGraphZeroView:
+    case AppScreen::kGraphMinView:
+    case AppScreen::kGraphMaxView:
       handleValueOrZeroPage(status, key);
       return true;
     case AppScreen::kGraphTrace:

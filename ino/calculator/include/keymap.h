@@ -43,6 +43,8 @@ enum class AppKey : uint8_t {
   kTraceMode,
   kWindowPage,
   kZeroSearch,
+  kMinSearch,
+  kMaxSearch,
   kOk,
   kBack,
   kDelete,

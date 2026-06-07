@@ -355,4 +355,134 @@ ResultCode findZeroInRange(const char* expression,
   return ResultCode::kNoRootInRange;
 }
 
+ResultCode findMinimumInRange(const char* expression,
+                              double x_min,
+                              double x_max,
+                              double& out_x,
+                              double& out_y) {
+  out_x = 0.0;
+  out_y = 0.0;
+
+  if (expression == nullptr || expression[0] == '\0' || x_max <= x_min) {
+    return ResultCode::kSyntaxError;
+  }
+
+  constexpr uint16_t kSamples = 128;
+  bool found_any = false;
+  double best_x = x_min;
+  double best_y = 0.0;
+
+  for (uint16_t sample = 0; sample <= kSamples; ++sample) {
+    const double current_x = x_min + (x_max - x_min) * sample / static_cast<double>(kSamples);
+    double current_y = 0.0;
+    const ResultCode result = evaluate(expression, current_x, current_y);
+    if (result != ResultCode::kOk) {
+      continue;
+    }
+
+    if (!found_any || current_y < best_y) {
+      found_any = true;
+      best_x = current_x;
+      best_y = current_y;
+    }
+  }
+
+  if (!found_any) {
+    return ResultCode::kNoExtremumInRange;
+  }
+
+  const double step = (x_max - x_min) / static_cast<double>(kSamples);
+  double left = best_x - step;
+  double right = best_x + step;
+  if (left < x_min) left = x_min;
+  if (right > x_max) right = x_max;
+
+  for (uint8_t iteration = 0; iteration < 24; ++iteration) {
+    const double span = right - left;
+    const double p1 = left + span / 3.0;
+    const double p2 = right - span / 3.0;
+    double y1 = 0.0;
+    double y2 = 0.0;
+    const ResultCode r1 = evaluate(expression, p1, y1);
+    const ResultCode r2 = evaluate(expression, p2, y2);
+    if (r1 != ResultCode::kOk || r2 != ResultCode::kOk) {
+      break;
+    }
+
+    if (y1 < y2) {
+      right = p2;
+    } else {
+      left = p1;
+    }
+  }
+
+  out_x = (left + right) * 0.5;
+  return evaluate(expression, out_x, out_y);
+}
+
+ResultCode findMaximumInRange(const char* expression,
+                              double x_min,
+                              double x_max,
+                              double& out_x,
+                              double& out_y) {
+  out_x = 0.0;
+  out_y = 0.0;
+
+  if (expression == nullptr || expression[0] == '\0' || x_max <= x_min) {
+    return ResultCode::kSyntaxError;
+  }
+
+  constexpr uint16_t kSamples = 128;
+  bool found_any = false;
+  double best_x = x_min;
+  double best_y = 0.0;
+
+  for (uint16_t sample = 0; sample <= kSamples; ++sample) {
+    const double current_x = x_min + (x_max - x_min) * sample / static_cast<double>(kSamples);
+    double current_y = 0.0;
+    const ResultCode result = evaluate(expression, current_x, current_y);
+    if (result != ResultCode::kOk) {
+      continue;
+    }
+
+    if (!found_any || current_y > best_y) {
+      found_any = true;
+      best_x = current_x;
+      best_y = current_y;
+    }
+  }
+
+  if (!found_any) {
+    return ResultCode::kNoExtremumInRange;
+  }
+
+  const double step = (x_max - x_min) / static_cast<double>(kSamples);
+  double left = best_x - step;
+  double right = best_x + step;
+  if (left < x_min) left = x_min;
+  if (right > x_max) right = x_max;
+
+  for (uint8_t iteration = 0; iteration < 24; ++iteration) {
+    const double span = right - left;
+    const double p1 = left + span / 3.0;
+    const double p2 = right - span / 3.0;
+    double y1 = 0.0;
+    double y2 = 0.0;
+    const ResultCode r1 = evaluate(expression, p1, y1);
+    const ResultCode r2 = evaluate(expression, p2, y2);
+    if (r1 != ResultCode::kOk || r2 != ResultCode::kOk) {
+      break;
+    }
+
+    if (y1 > y2) {
+      right = p2;
+    } else {
+      left = p1;
+    }
+  }
+
+  out_x = (left + right) * 0.5;
+  return evaluate(expression, out_x, out_y);
+}
+
 }  // namespace function_parser

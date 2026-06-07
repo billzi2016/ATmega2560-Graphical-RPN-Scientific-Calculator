@@ -19,6 +19,7 @@ enum class ResultCode : uint8_t {
   kDomainError,
   kOverflow,
   kNoRootInRange,
+  kNoExtremumInRange,
 };
 
 /*
@@ -42,5 +43,20 @@ ResultCode findZeroInRange(const char* expression,
                            double x_max,
                            double& out_x,
                            double& out_y);
+
+/*
+ * 函数：findMinimumInRange / findMaximumInRange
+ * 说明：在区间内搜索一个极小值或极大值近似点。
+ */
+ResultCode findMinimumInRange(const char* expression,
+                              double x_min,
+                              double x_max,
+                              double& out_x,
+                              double& out_y);
+ResultCode findMaximumInRange(const char* expression,
+                              double x_min,
+                              double x_max,
+                              double& out_x,
+                              double& out_y);
 
 }  // namespace function_parser

@@ -108,6 +108,14 @@ const char* errorLabel(ErrorCode error) {
       return "OVER";
     case ErrorCode::kFileError:
       return "FILE";
+    case ErrorCode::kParseError:
+      return "PARSE";
+    case ErrorCode::kDomainError:
+      return "DOMAIN";
+    case ErrorCode::kRootNotFound:
+      return "NOZERO";
+    case ErrorCode::kExtremumNotFound:
+      return "NOEXT";
     case ErrorCode::kNotImplemented:
       return "TODO";
     default:
@@ -527,6 +535,10 @@ void buildGraphPage(const SystemStatus& status, unsigned long now_ms) {
     writeString(g_page.title, sizeof(g_page.title), "RPN VALUE VIEW");
   } else if (status.screen == AppScreen::kGraphZeroView) {
     writeString(g_page.title, sizeof(g_page.title), "RPN ZERO VIEW");
+  } else if (status.screen == AppScreen::kGraphMinView) {
+    writeString(g_page.title, sizeof(g_page.title), "RPN MIN VIEW");
+  } else if (status.screen == AppScreen::kGraphMaxView) {
+    writeString(g_page.title, sizeof(g_page.title), "RPN MAX VIEW");
   } else {
     writeString(g_page.title, sizeof(g_page.title), "RPN GRAPH VIEW");
   }
