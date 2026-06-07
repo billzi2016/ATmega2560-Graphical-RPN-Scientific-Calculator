@@ -1,0 +1,56 @@
+/*
+ * 文件：types.h
+ * 说明：定义应用层共享的基础类型、状态与错误码。
+ * 设计意图：为后续各模块对齐状态语义，避免魔法数字和分散定义。
+ * 使用原则：
+ * 1. 这里放的是跨模块共享的基础类型。
+ * 2. 某个类型如果只在单一模块内部使用，应优先留在对应模块，而不是无差别堆到这里。
+ */
+
+#pragma once
+
+#include <Arduino.h>
+
+enum class AppMode : uint8_t {
+  kScientific = 0,
+  kProgrammer,
+  kHistory,
+  kGraph,
+  kMaintenance,
+};
+
+// 当前界面状态。
+// 模式与界面拆开定义，是为了后续支持“同一模式下切多个页面”而不混淆状态含义。
+enum class AppScreen : uint8_t {
+  kTextHome = 0,
+  kGraphHome,
+  kHistoryView,
+  kFileView,
+  kSettings,
+};
+
+// 统一错误码。
+// 当前先定义全局骨架需要的基础错误，后续各模块细化时再补充。
+enum class ErrorCode : uint8_t {
+  kOk = 0,
+  kSdInitFailed,
+  kDisplayInitFailed,
+  kKeyboardInitFailed,
+  kStackError,
+  kDivisionByZero,
+  kOverflow,
+  kFileError,
+  kNotImplemented,
+};
+
+// 系统运行状态快照。
+// 该结构体用于让上层统一观察系统是否完成各外设初始化，以及当前所处模式和最近错误。
+struct SystemStatus {
+  AppMode mode = AppMode::kScientific;
+  AppScreen screen = AppScreen::kTextHome;
+  ErrorCode last_error = ErrorCode::kOk;
+  bool sd_ready = false;
+  bool text_display_ready = false;
+  bool graphics_display_ready = false;
+  bool keyboard_ready = false;
+};
