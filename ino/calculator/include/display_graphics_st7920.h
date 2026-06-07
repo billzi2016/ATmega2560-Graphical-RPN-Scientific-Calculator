@@ -21,6 +21,12 @@ struct GraphicsPage {
   char status_line[17] = {};
   char stack_x[17] = {};
   char stack_y[17] = {};
+  char window_x[17] = {};
+  char window_y[17] = {};
+  double x_min = -10.0;
+  double x_max = 10.0;
+  double y_min = -10.0;
+  double y_max = 10.0;
   bool sd_ready = false;
   bool keyboard_ready = false;
   bool text_ready = false;

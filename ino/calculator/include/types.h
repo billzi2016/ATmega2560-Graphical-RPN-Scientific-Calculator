@@ -61,6 +61,10 @@ struct SystemStatus {
   uint32_t session_id = 0;
   uint32_t record_count = 0;
   double stack_values[config::kRpnStackDepth] = {};
+  double graph_x_min = -10.0;
+  double graph_x_max = 10.0;
+  double graph_y_min = -10.0;
+  double graph_y_max = 10.0;
   char input_line[config::kInputBufferSize] = {};
   char storage_path[config::kHistoryPathBufferSize] = {};
 };

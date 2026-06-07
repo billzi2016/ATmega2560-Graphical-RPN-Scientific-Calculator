@@ -49,6 +49,14 @@ enum class AppKey : uint8_t {
   kClearX,
   kLastX,
   kEquals,
+  kGraphMode,
+  kTextMode,
+  kPanLeft,
+  kPanRight,
+  kPanUp,
+  kZoomIn,
+  kZoomOut,
+  kWindowReset,
 };
 
 // 全局系统状态。
@@ -58,6 +66,32 @@ SystemStatus g_status;
 // 当前数字输入缓冲。
 // 这一层先把“按键输入中的数字串”独立出来，再由 = / ENTER 提交进 RPN 栈。
 char g_input_buffer[config::kInputBufferSize] = {};
+
+void resetGraphWindow() {
+  g_status.graph_x_min = -10.0;
+  g_status.graph_x_max = 10.0;
+  g_status.graph_y_min = -10.0;
+  g_status.graph_y_max = 10.0;
+}
+
+void zoomGraphWindow(double factor) {
+  const double center_x = (g_status.graph_x_min + g_status.graph_x_max) * 0.5;
+  const double center_y = (g_status.graph_y_min + g_status.graph_y_max) * 0.5;
+  const double half_width = (g_status.graph_x_max - g_status.graph_x_min) * 0.5 * factor;
+  const double half_height = (g_status.graph_y_max - g_status.graph_y_min) * 0.5 * factor;
+
+  g_status.graph_x_min = center_x - half_width;
+  g_status.graph_x_max = center_x + half_width;
+  g_status.graph_y_min = center_y - half_height;
+  g_status.graph_y_max = center_y + half_height;
+}
+
+void panGraphWindow(double delta_x, double delta_y) {
+  g_status.graph_x_min += delta_x;
+  g_status.graph_x_max += delta_x;
+  g_status.graph_y_min += delta_y;
+  g_status.graph_y_max += delta_y;
+}
 
 ErrorCode mapCalculatorResult(calculator_core::ResultCode result) {
   switch (result) {
@@ -139,6 +173,7 @@ void toggleInputSign() {
 }
 
 AppKey mapKey(uint8_t row, uint8_t col) {
+  if (row == 0 && col == 8) return AppKey::kPanUp;
   if (row == 2 && col == 0) return AppKey::kDigit7;
   if (row == 2 && col == 1) return AppKey::kDigit8;
   if (row == 2 && col == 2) return AppKey::kDigit9;
@@ -164,6 +199,13 @@ AppKey mapKey(uint8_t row, uint8_t col) {
   if (row == 6 && col == 5) return AppKey::kRollDown;
   if (row == 6 && col == 6) return AppKey::kClearX;
   if (row == 6 && col == 7) return AppKey::kLastX;
+  if (row == 1 && col == 2) return AppKey::kPanLeft;
+  if (row == 1 && col == 4) return AppKey::kPanRight;
+  if (row == 1 && col == 6) return AppKey::kZoomIn;
+  if (row == 1 && col == 7) return AppKey::kZoomOut;
+  if (row == 1 && col == 8) return AppKey::kWindowReset;
+  if (row == 9 && col == 3) return AppKey::kGraphMode;
+  if (row == 9 && col == 4) return AppKey::kTextMode;
   return AppKey::kUnknown;
 }
 
@@ -293,6 +335,52 @@ void handleKeyEvent(const keyboard_matrix_10x10::KeyEvent& event, unsigned long 
 
   const AppKey key = mapKey(event.row, event.col);
   switch (key) {
+    case AppKey::kGraphMode:
+      g_status.mode = AppMode::kGraph;
+      g_status.screen = AppScreen::kGraphHome;
+      g_status.last_error = ErrorCode::kOk;
+      break;
+    case AppKey::kTextMode:
+      g_status.mode = AppMode::kScientific;
+      g_status.screen = AppScreen::kTextHome;
+      g_status.last_error = ErrorCode::kOk;
+      break;
+    case AppKey::kPanLeft:
+      if (g_status.mode == AppMode::kGraph) {
+        panGraphWindow(-(g_status.graph_x_max - g_status.graph_x_min) * 0.1, 0.0);
+        g_status.last_error = ErrorCode::kOk;
+      }
+      break;
+    case AppKey::kPanRight:
+      if (g_status.mode == AppMode::kGraph) {
+        panGraphWindow((g_status.graph_x_max - g_status.graph_x_min) * 0.1, 0.0);
+        g_status.last_error = ErrorCode::kOk;
+      }
+      break;
+    case AppKey::kPanUp:
+      if (g_status.mode == AppMode::kGraph) {
+        panGraphWindow(0.0, (g_status.graph_y_max - g_status.graph_y_min) * 0.1);
+        g_status.last_error = ErrorCode::kOk;
+      }
+      break;
+    case AppKey::kZoomIn:
+      if (g_status.mode == AppMode::kGraph) {
+        zoomGraphWindow(0.8);
+        g_status.last_error = ErrorCode::kOk;
+      }
+      break;
+    case AppKey::kZoomOut:
+      if (g_status.mode == AppMode::kGraph) {
+        zoomGraphWindow(1.25);
+        g_status.last_error = ErrorCode::kOk;
+      }
+      break;
+    case AppKey::kWindowReset:
+      if (g_status.mode == AppMode::kGraph) {
+        resetGraphWindow();
+        g_status.last_error = ErrorCode::kOk;
+      }
+      break;
     case AppKey::kDigit0: appendInputChar('0'); break;
     case AppKey::kDigit1: appendInputChar('1'); break;
     case AppKey::kDigit2: appendInputChar('2'); break;
@@ -469,6 +557,7 @@ void updateHeartbeat() {
 }  // namespace
 
 void setup() {
+  resetGraphWindow();
   initializeReservedPins();
   initializeKeyboardPins();
   initializeModules();

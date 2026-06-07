@@ -9,6 +9,7 @@
 #include "../include/config.h"
 #include "../include/pins.h"
 
+#include <math.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -120,6 +121,12 @@ void clearPage() {
   clearString(g_page.status_line, sizeof(g_page.status_line));
   clearString(g_page.stack_x, sizeof(g_page.stack_x));
   clearString(g_page.stack_y, sizeof(g_page.stack_y));
+  clearString(g_page.window_x, sizeof(g_page.window_x));
+  clearString(g_page.window_y, sizeof(g_page.window_y));
+  g_page.x_min = -10.0;
+  g_page.x_max = 10.0;
+  g_page.y_min = -10.0;
+  g_page.y_max = 10.0;
   g_page.sd_ready = false;
   g_page.keyboard_ready = false;
   g_page.text_ready = false;
@@ -283,6 +290,92 @@ void drawText(uint8_t x, uint8_t y, const char* text) {
   }
 }
 
+bool mapGraphPoint(double x_value,
+                   double y_value,
+                   double x_min,
+                   double x_max,
+                   double y_min,
+                   double y_max,
+                   uint8_t origin_x,
+                   uint8_t origin_y,
+                   uint8_t width,
+                   uint8_t height,
+                   uint8_t& out_x,
+                   uint8_t& out_y) {
+  const double x_range = x_max - x_min;
+  const double y_range = y_max - y_min;
+  if (x_range <= 0.0 || y_range <= 0.0) {
+    return false;
+  }
+
+  if (x_value < x_min || x_value > x_max || y_value < y_min || y_value > y_max) {
+    return false;
+  }
+
+  const double normalized_x = (x_value - x_min) / x_range;
+  const double normalized_y = (y_value - y_min) / y_range;
+
+  out_x = static_cast<uint8_t>(origin_x + normalized_x * (width - 1));
+  out_y = static_cast<uint8_t>(origin_y + (height - 1) - normalized_y * (height - 1));
+  return true;
+}
+
+void drawFunctionPlot(double x_min,
+                      double x_max,
+                      double y_min,
+                      double y_max,
+                      uint8_t origin_x,
+                      uint8_t origin_y,
+                      uint8_t width,
+                      uint8_t height) {
+  // 先画坐标轴。
+  uint8_t axis_x0 = 0;
+  uint8_t axis_y0 = 0;
+  uint8_t mapped_x = 0;
+  uint8_t mapped_y = 0;
+
+  if (mapGraphPoint(x_min, 0.0, x_min, x_max, y_min, y_max, origin_x, origin_y, width, height, mapped_x, axis_y0)) {
+    drawHorizontalLine(origin_x, axis_y0, width);
+  }
+  if (mapGraphPoint(0.0, y_min, x_min, x_max, y_min, y_max, origin_x, origin_y, width, height, axis_x0, mapped_y)) {
+    drawVerticalLine(axis_x0, origin_y, height);
+  }
+
+  // 第一版先画 y = sin(x)，验证坐标系、缩放和平移链路。
+  bool has_previous = false;
+  uint8_t previous_x = 0;
+  uint8_t previous_y = 0;
+
+  for (uint8_t pixel_x = 0; pixel_x < width; ++pixel_x) {
+    const double math_x = x_min + (x_max - x_min) * pixel_x / static_cast<double>(width - 1);
+    const double math_y = sin(math_x);
+
+    uint8_t screen_x = 0;
+    uint8_t screen_y = 0;
+    if (!mapGraphPoint(math_x, math_y, x_min, x_max, y_min, y_max, origin_x, origin_y, width, height, screen_x, screen_y)) {
+      has_previous = false;
+      continue;
+    }
+
+    drawPixel(screen_x, screen_y, true);
+    if (has_previous) {
+      // 简单连线，优先保证曲线连续性。
+      const int16_t dx = static_cast<int16_t>(screen_x) - static_cast<int16_t>(previous_x);
+      const int16_t dy = static_cast<int16_t>(screen_y) - static_cast<int16_t>(previous_y);
+      const int16_t steps = abs(dx) > abs(dy) ? abs(dx) : abs(dy);
+      for (int16_t step = 1; step < steps; ++step) {
+        const uint8_t px = static_cast<uint8_t>(previous_x + dx * step / steps);
+        const uint8_t py = static_cast<uint8_t>(previous_y + dy * step / steps);
+        drawPixel(px, py, true);
+      }
+    }
+
+    has_previous = true;
+    previous_x = screen_x;
+    previous_y = screen_y;
+  }
+}
+
 void flushFramebuffer() {
   // 进入扩展指令集并开启图形模式。
   writeCommand(0x34);
@@ -318,18 +411,19 @@ void renderPageToFramebuffer() {
   drawText(6, 40, g_page.status_line);
   drawText(6, 50, g_page.stack_x);
   drawText(6, 58, g_page.stack_y);
+  drawText(82, 4, g_page.window_x);
+  drawText(82, 12, g_page.window_y);
 
-  // 右侧先画一个最小函数图窗口和坐标轴。
+  // 右侧图窗：坐标系 + y = sin(x)
   drawRect(84, 20, 38, 34);
-  drawHorizontalLine(87, 37, 32);
-  drawVerticalLine(103, 23, 28);
-
-  // 用当前 X/Y 近似映射一个点，先把图形屏真正用起来。
-  if (g_page.stack_x[0] != '\0' && g_page.stack_y[0] != '\0') {
-    const uint8_t px = static_cast<uint8_t>(103);
-    const uint8_t py = static_cast<uint8_t>(37);
-    drawRect(static_cast<uint8_t>(px - 1), static_cast<uint8_t>(py - 1), 3, 3);
-  }
+  drawFunctionPlot(g_page.x_min,
+                   g_page.x_max,
+                   g_page.y_min,
+                   g_page.y_max,
+                   85,
+                   21,
+                   36,
+                   32);
 }
 
 void configurePins() {
@@ -404,6 +498,17 @@ void buildGraphPage(const SystemStatus& status, unsigned long now_ms) {
 
   writeString(g_page.stack_x, sizeof(g_page.stack_x), stack_x);
   writeString(g_page.stack_y, sizeof(g_page.stack_y), stack_y);
+
+  char window_x[17] = {};
+  char window_y[17] = {};
+  snprintf(window_x, sizeof(window_x), "X%.1f..%.1f", status.graph_x_min, status.graph_x_max);
+  snprintf(window_y, sizeof(window_y), "Y%.1f..%.1f", status.graph_y_min, status.graph_y_max);
+  writeString(g_page.window_x, sizeof(g_page.window_x), window_x);
+  writeString(g_page.window_y, sizeof(g_page.window_y), window_y);
+  g_page.x_min = status.graph_x_min;
+  g_page.x_max = status.graph_x_max;
+  g_page.y_min = status.graph_y_min;
+  g_page.y_max = status.graph_y_max;
 
   g_page.sd_ready = status.sd_ready;
   g_page.keyboard_ready = status.keyboard_ready;
