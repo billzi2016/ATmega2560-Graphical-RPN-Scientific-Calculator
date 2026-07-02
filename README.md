@@ -1,55 +1,56 @@
 # Arduino Mega 2560 Graphical RPN Scientific Calculator
 
-基于 `Arduino Mega 2560`（核心 MCU 为 `ATmega2560`）的图形化 `RPN` 科学计算器方案。
+A graphical `RPN` scientific calculator design built on `Arduino Mega 2560` with `ATmega2560` as the core MCU.
 
-本项目采用双显示结构：
-- `LCD2004` 负责算式、输入、结果、状态、菜单与历史摘要显示
-- `ST7920 12864` 负责函数图形、曲线、栈可视化与图形辅助界面显示
+This project uses a dual-display architecture:
 
-输入部分采用 `10x10` 直连矩阵键盘，目标是尽量减少高频功能的按键复用，提升真机操作效率。存储部分保留 `TF / MicroSD` 卡，用于保存历史算式与结果日志。
+- `LCD2004` handles expressions, input, results, status, menus, and history summary display
+- `ST7920 12864` handles function plotting, curve rendering, stack visualization, and graphics-assisted UI display
 
-## 方案概览
+The input subsystem uses a directly wired `10x10` matrix keyboard. The goal is to minimize key overloading for high-frequency operations and improve real-device usability. Storage keeps a `TF / MicroSD` card for logging calculation history and results.
 
-- 主控平台：`Arduino Mega 2560`
-- 文本显示：`LCD2004`
-- 图形显示：`ST7920` 并口模式
-- 输入设备：`10x10` 直连矩阵键盘
-- 存储介质：`TF / MicroSD` 卡
-- 交互模型：`RPN`
+## Solution Overview
 
-## 设计目标
+- Main platform: `Arduino Mega 2560`
+- Text display: `LCD2004`
+- Graphics display: `ST7920` parallel mode
+- Input device: directly wired `10x10` matrix keyboard
+- Storage medium: `TF / MicroSD` card
+- Interaction model: `RPN`
 
-- 做成可真实落地的嵌入式硬件计算器，而不是桌面演示程序
-- 保持工程可维护，按模块拆分显示、键盘、存储与计算核心
-- 优先保证高频操作手感，尽量让常用功能拥有独立物理按键
-- 为历史浏览、图形辅助、程序员模式和维护模式预留扩展空间
+## Design Goals
 
-## 文档入口
+- Build a real embedded hardware calculator rather than a desktop demo
+- Keep the project maintainable by separating display, keyboard, storage, and calculator core modules
+- Prioritize high-frequency interaction efficiency and give common operations dedicated physical keys whenever possible
+- Reserve expansion space for history browsing, graphics assistance, programmer mode, and maintenance mode
+
+## Documentation Entry Points
 
 - [PRD](./docs/PRD.md)
-- [IO 接线说明](./docs/IO.md)
-- [键盘说明](./docs/KEYBOARD.md)
-- [项目文件树建议](./docs/PROJECT_TREE.md)
+- [IO wiring notes](./docs/IO.md)
+- [Keyboard reference](./docs/KEYBOARD.md)
+- [Suggested project tree](./docs/PROJECT_TREE.md)
 
-## 当前方案特征
+## Current Design Characteristics
 
-- 双屏分工明确，文本信息与图形信息分开显示
-- `LCD2004` 作为主操作显示面板，优先显示当前输入、算式、结果和系统状态
-- `ST7920 12864` 作为图形显示面板，优先显示函数曲线、坐标和图形化辅助信息
-- 图形模块已支持用户函数输入，当前函数不再写死为固定示例
-- 已支持 `WINDOW` 坐标窗口编辑，可直接调整 `Xmin / Xmax / Ymin / Ymax`
-- 已支持 `TRACE` 追踪、`VALUE` 指定 `x` 求值、`ZERO` 在当前窗口内搜索零点
-- 已支持在当前窗口范围内搜索 `MIN / MAX`
-- 键盘由主控直接扫描，适合 `Mega2560` 的引脚资源
-- `D0 / D1` 保留给 `Serial` 下载与调试，`Serial1 / Serial2 / Serial3` 作为后续外设扩展资源
-- `TF` 卡日志采用 `1.txt / 2.txt / 3.txt ...` 顺延命名
-- 软件架构按 `App / Keyboard / Display / Storage / CalculatorCore / Diagnostics` 分层组织
+- Clear division of labor between the two displays, with text and graphics shown separately
+- `LCD2004` acts as the main operational display for current input, expression, result, and system status
+- `ST7920 12864` acts as the graphics panel for function curves, coordinates, and graph-based assistance
+- The graphics module already supports user-defined function input instead of using a hard-coded demo function
+- `WINDOW` coordinate window editing is already supported, with direct adjustment of `Xmin / Xmax / Ymin / Ymax`
+- `TRACE`, `VALUE`, and `ZERO` are already supported for cursor tracking, evaluating `y` at a chosen `x`, and searching for a root inside the current window
+- `MIN / MAX` search within the current window range is already supported
+- The keyboard is scanned directly by the main controller, which matches the pin resources available on `Mega2560`
+- `D0 / D1` are reserved for `Serial` upload and debugging, while `Serial1 / Serial2 / Serial3` remain available for future peripherals
+- `TF` card logs use sequential filenames such as `1.txt / 2.txt / 3.txt ...`
+- The software architecture is organized in layers: `App / Keyboard / Display / Storage / CalculatorCore / Diagnostics`
 
-## 当前图形能力
+## Current Graphics Capabilities
 
-- 函数输入：可在图形函数编辑页录入当前函数表达式
-- `WINDOW`：可编辑视窗范围并即时重绘图形
-- `TRACE`：可左右移动追踪点并查看当前 `x / y`
-- `VALUE`：可输入或引用当前 `x`，计算对应 `y=f(x)`
-- `ZERO`：可在当前图形窗口范围内搜索一个零点
-- `MIN / MAX`：可在当前图形窗口范围内搜索一个极小值或极大值
+- Function input: the current function expression can be entered on the graph function editing page
+- `WINDOW`: edit the viewing window and immediately redraw the graph
+- `TRACE`: move the tracking point left and right and inspect the current `x / y`
+- `VALUE`: enter or reuse the current `x` and compute `y=f(x)`
+- `ZERO`: search for one root within the current graph window
+- `MIN / MAX`: search for one local minimum or maximum within the current graph window
